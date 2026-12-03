@@ -1,10 +1,13 @@
-# O Supabase grátis pausa o banco depois de uns dias sem uso.
-# Esta tarefa lê o cardápio a cada 3 dias para o banco continuar ligado.
+# O Supabase grátis pausa o banco depois de 7 dias com pouco uso.
+# Uma leitura pequena por dia não bastou (o banco pausou em 28/11 mesmo com o ping passando),
+# então esta tarefa lê o cardápio duas vezes por dia, em três tabelas, com novas tentativas.
+# Se o banco já estiver pausado, o endereço some do DNS e a tarefa falha avisando:
+# aí é preciso retomar o projeto no painel do Supabase, o ping sozinho não religa.
 name: Manter o banco ativo
 
 on:
   schedule:
-    - cron: "17 12 * * *"
+    - cron: "17 3,15 * * *"
   workflow_dispatch:
 
 jobs:
@@ -15,4 +18,13 @@ jobs:
         run: |
           URL="https://trlfspcbboqafosfdmoq.supabase.co"
           CHAVE="sb_publishable_boN8Ssyncz85x1XwjzH2kQ_EcVoHMir"
-          curl -fsS "$URL/rest/v1/sabores?select=id&limit=1" -H "apikey: $CHAVE" -H "Authorization: Bearer $CHAVE"
+          if ! getent hosts trlfspcbboqafosfdmoq.supabase.co > /dev/null; then
+            echo "::error::O endereço do banco não existe agora. O projeto sweet-grace provavelmente está pausado: retome no painel do Supabase."
+            exit 1
+          fi
+          for TABELA in sabores config textos; do
+            curl -fsS --retry 3 --retry-delay 15 --retry-all-errors \
+              "$URL/rest/v1/$TABELA?select=*&limit=5" \
+              -H "apikey: $CHAVE" -H "Authorization: Bearer $CHAVE"
+            echo
+          done
