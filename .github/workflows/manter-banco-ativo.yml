@@ -10,6 +10,12 @@ on:
     - cron: "17 3,15 * * *"
   workflow_dispatch:
 
+# O GitHub desliga tarefas agendadas depois de 60 dias sem mudança no repositório.
+# O último passo religa esta tarefa a cada execução, para o ping não parar sozinho.
+permissions:
+  actions: write
+  contents: read
+
 jobs:
   ping:
     runs-on: ubuntu-latest
@@ -28,3 +34,8 @@ jobs:
               -H "apikey: $CHAVE" -H "Authorization: Bearer $CHAVE"
             echo
           done
+      - name: Manter esta tarefa ligada
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/${{ github.repository }}/actions/workflows/manter-banco-ativo.yml/enable"

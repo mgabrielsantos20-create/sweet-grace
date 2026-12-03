@@ -459,6 +459,11 @@
         </div>
         <div class="acoes" style="margin-top:12px"><button class="btn" type="submit">Salvar Pix</button><a class="btn discreto" id="pix-teste" target="_blank" rel="noopener" hidden>Ver página de pagamento</a></div>
       </form>
+      <div class="caixa">
+        <div class="grupo-titulo">Cópia dos pedidos</div>
+        <p class="sub" style="margin-bottom:10px">Baixa todos os pedidos numa planilha (abre no Excel ou no Google Planilhas). Bom guardar uma cópia por mês.</p>
+        <button class="btn contorno peq" type="button" id="baixar-pedidos">Baixar planilha de pedidos</button>
+      </div>
       <div class="caixa" id="caixa-mp">
         <div class="grupo-titulo">Mercado Pago</div>
         <p id="mp-status" class="sub">Verificando...</p>
@@ -515,6 +520,7 @@
         <div class="grupo-titulo">Festa e entrega</div>
         <div class="campos">
           <div class="campo"><label for="p-data">Data da festa</label><input id="p-data" type="date"></div>
+          <div class="campo" id="p-horario-campo"><label for="p-horario">Horário</label><input id="p-horario" type="time"></div>
           <div class="campo"><label for="p-entrega">Como vai receber</label>
             <select id="p-entrega"><option value="a_combinar">A combinar</option><option value="retirada">Retirada</option><option value="entrega">Entrega</option></select></div>
           <div class="campo largo" id="p-endereco-campo"><label for="p-endereco">Endereço de entrega</label><input id="p-endereco"></div>
@@ -677,6 +683,7 @@
       async novaSenha(senha) { ok(await sb.auth.updateUser({ password: senha })); },
       aoRecuperar(fn) { sb.auth.onAuthStateChange((evento) => { if (evento === "PASSWORD_RECOVERY") fn(); }); },
       async souEquipe() { return ok(await sb.rpc("eh_equipe")); },
+      async temHorario() { const { error } = await sb.from("pedidos").select("horario").limit(1); if (error) throw error; return true; },
       async pedidos() { return ok(await sb.from("pedidos").select("*").order("data_festa", { ascending: true, nullsFirst: false }).limit(2000)); },
       async salvarPedido(p) {
         const { id, criado_em, ...dados } = p;
@@ -751,9 +758,9 @@
     const somar = (p) => { p.total_docinhos = p.itens.reduce((a, i) => a + i.qtd, 0); p.valor = valorDocinhos(p.total_docinhos, { preco_unidade: 2, preco_cento: 150 }); return p; };
     const db = {
       pedidos: [
-        ped({ cliente_nome: "Cliente exemplo 1", itens: it(["brigadeiro", 60], ["beijinho", 40]), data_festa: d(4), status: "novo", observacoes: "Forminhas rosa" }),
+        ped({ cliente_nome: "Cliente exemplo 1", itens: it(["brigadeiro", 60], ["beijinho", 40]), data_festa: d(4), status: "novo", observacoes: "Forminhas rosa", horario: "15:00", entrega: "retirada", cliente_telefone: "91900000001" }),
         ped({ cliente_nome: "Cliente exemplo 2", cliente_telefone: "91900000000", itens: it(["ninho", 50]), data_festa: d(5), status: "aguardando_sinal" }),
-        ped({ cliente_nome: "Cliente exemplo 3", itens: it(["brigadeiro", 100], ["bicho-de-pe", 50], ["casadinho", 50]), data_festa: d(5), status: "confirmado", sinal_pago: true, entrega: "entrega", frete: 15, endereco: "Marco, Belém" }),
+        ped({ cliente_nome: "Cliente exemplo 3", itens: it(["brigadeiro", 100], ["bicho-de-pe", 50], ["casadinho", 50]), data_festa: d(5), status: "confirmado", sinal_pago: true, entrega: "entrega", frete: 15, endereco: "Marco, Belém", horario: "10:30" }),
         ped({ cliente_nome: "Cliente exemplo 4", itens: it(["beijinho", 30]), data_festa: d(1), status: "em_producao", sinal_pago: true, entrega: "retirada" }),
         ped({ cliente_nome: "Cliente exemplo 5", itens: it(["brigadeiro", 100]), data_festa: d(-2), status: "entregue", sinal_pago: true, restante_pago: true, origem: "manual" }),
         ped({ cliente_nome: "Cliente exemplo 6", itens: it(["brigadeiro", 40], ["ninho", 60]), data_festa: d(-6), status: "entregue", sinal_pago: true, restante_pago: false }),
@@ -776,6 +783,7 @@
       async novaSenha() { logado = true; },
       aoRecuperar() {},
       async souEquipe() { return true; },
+      async temHorario() { return true; },
       async pedidos() { return copia(db.pedidos); },
       async salvarPedido(p) { p = copia(p); if (!p.id) p.id = crypto.randomUUID(); const i = db.pedidos.findIndex(x => x.id === p.id); if (i >= 0) db.pedidos[i] = Object.assign(db.pedidos[i], p); else db.pedidos.push(Object.assign({ criado_em: new Date().toISOString() }, p)); return copia(p); },
       async excluirPedido(id) { db.pedidos = db.pedidos.filter(x => x.id !== id); },
@@ -812,9 +820,9 @@
   async function carregar() {
     const extra = (p) => p.catch(() => { estado.faltaAtualizar = true; return null; });
     estado.faltaAtualizar = false;
-    const [pedidos, sabores, precos, bloqueios, depoimentos, ingredientes, receitas, avisos, textos] = await Promise.all([
+    const [pedidos, sabores, precos, bloqueios, depoimentos, ingredientes, receitas, avisos, textos, temHorario] = await Promise.all([
       banco.pedidos(), banco.sabores(), banco.precos(), banco.bloqueios(), banco.depoimentos(),
-      extra(banco.ingredientes()), extra(banco.receitas()), extra(banco.avisos()), extra(banco.textos())]);
+      extra(banco.ingredientes()), extra(banco.receitas()), extra(banco.avisos()), extra(banco.textos()), extra(banco.temHorario())]);
     Object.assign(estado, {
       pedidos, bloqueios, depoimentos,
       sabores: sabores.map(x => Object.assign({ ativo: true }, x)),
@@ -823,6 +831,7 @@
       ingredientes: (ingredientes || []).map(i => Object.assign(i, { custo: Number(i.custo) })),
       receitas: (receitas || []).map(r => Object.assign(r, { qtd_por_100: Number(r.qtd_por_100) })),
       avisos,
+      temHorario: Boolean(temHorario),
       textos: Object.fromEntries((textos || []).map(t => [t.chave, t.valor]))
     });
     avisarPedidosNovos();
@@ -883,7 +892,7 @@
     return el("button", { class: "pedido", type: "button", onclick: () => abrirPedido(p) },
       el("div", null, el("span", { class: "nome" }, p.cliente_nome || "Sem nome"), el("span", { class: "cod" }, "#" + p.codigo)),
       el("div", { class: "valor" }, brl(totalPedido(p))),
-      el("div", { class: "meta" }, dataCurta(p.data_festa) + (p.data_festa ? " (" + quando(p.data_festa) + ")" : "") + " · " + num(p.total_docinhos) + " docinhos"),
+      el("div", { class: "meta" }, dataCurta(p.data_festa) + (p.horario ? " às " + p.horario : "") + (p.data_festa ? " (" + quando(p.data_festa) + ")" : "") + " · " + num(p.total_docinhos) + " docinhos"),
       sabores ? el("div", { class: "meta" }, sabores) : null,
       selosPedido(p));
   }
@@ -936,6 +945,8 @@
     $("#p-nome").value = editando.cliente_nome || "";
     $("#p-tel").value = editando.cliente_telefone || "";
     $("#p-data").value = editando.data_festa || "";
+    $("#p-horario").value = editando.horario || "";
+    $("#p-horario-campo").hidden = !estado.temHorario;
     $("#p-entrega").value = editando.entrega;
     $("#p-endereco").value = editando.endereco || "";
     $("#p-obs").value = editando.observacoes || "";
@@ -1024,6 +1035,7 @@
       sinal_pago: $("#p-sinal-pago").checked,
       restante_pago: $("#p-resto-pago").checked
     });
+    if (estado.temHorario) p.horario = $("#p-horario").value || null; else delete p.horario;
     tentar(async () => { await banco.salvarPedido(p); dlg.close(); await carregar(); }, "Pedido salvo");
   });
   $("#p-sinal-pago").addEventListener("change", (e) => {
@@ -1048,7 +1060,7 @@
     const semData = estado.pedidos.filter(p => !p.data_festa && !ENCERRADOS.includes(p.status));
 
     const blocos = dias.map(dia => {
-      const peds = porDia[dia];
+      const peds = porDia[dia].sort((a, b) => (a.horario || "99") < (b.horario || "99") ? -1 : 1);
       const soma = {};
       peds.forEach(p => (p.itens || []).forEach(i => soma[i.nome] = (soma[i.nome] || 0) + i.qtd));
       const total = Object.values(soma).reduce((a, b) => a + b, 0);
@@ -1059,6 +1071,7 @@
           el("h3", null, dataCurta(dia), el("small", null, atrasado ? "passou, falta marcar como entregue" : quando(dia))),
           el("div", { class: "acoes" },
             total ? el("span", { class: "selo" + (estado.config.limite_dia && total >= estado.config.limite_dia ? " lotado" : "") }, num(total) + (estado.config.limite_dia ? " de " + num(estado.config.limite_dia) : "") + " docinhos" + (estado.config.limite_dia && total >= estado.config.limite_dia ? " · lotado" : "")) : null,
+            peds.length ? el("button", { class: "btn contorno peq", type: "button", onclick: () => copiarDia(dia, peds, soma) }, "Copiar lista do dia") : null,
             b ? el("button", { class: "btn contorno peq", type: "button", onclick: () => tentar(async () => { await banco.desbloquear(dia); await carregar(); }, "Dia liberado") }, "Liberar dia")
               : atrasado ? null : el("button", { class: "btn discreto peq", type: "button", onclick: () => tentar(async () => { await banco.bloquear(dia, "Agenda cheia"); await carregar(); }, "Dia bloqueado no site") }, "Bloquear dia"))),
         b ? el("p", { class: "sub" }, "Bloqueado no site" + (b.motivo ? ": " + b.motivo : "")) : null,
@@ -1067,6 +1080,22 @@
     });
     if (semData.length) blocos.push(el("div", { class: "caixa dia" }, el("div", { class: "dia-cabeca" }, el("h3", null, "Sem data definida")), el("div", { class: "lista" }, semData.map(cartaoPedido))));
     $("#lista-agenda").replaceChildren(...(blocos.length ? blocos : [el("div", { class: "vazio caixa" }, "Nenhuma festa marcada por enquanto.")]));
+  }
+  // Texto do dia para mandar no WhatsApp ou imprimir: o que produzir e a ordem das entregas.
+  async function copiarDia(dia, peds, soma) {
+    const total = Object.values(soma).reduce((a, b) => a + b, 0);
+    const linhas = ["Sweet Grace · " + dataCurta(dia), "", "PRODUZIR (" + num(total) + " docinhos)"];
+    Object.entries(soma).sort((a, b) => b[1] - a[1]).forEach(([n, q]) => linhas.push("• " + num(q) + " " + n));
+    linhas.push("", "PEDIDOS");
+    peds.forEach(p => {
+      const como = p.entrega === "entrega" ? "Entrega" + (p.endereco ? ": " + p.endereco : "") : p.entrega === "retirada" ? "Retirada" : "A combinar";
+      const falta = p.restante_pago ? "pago" : "falta receber " + brl(totalPedido(p) - (p.sinal_pago ? sinalDe(p) : 0));
+      linhas.push((p.horario ? p.horario + " · " : "") + (p.cliente_nome || "Sem nome") + " #" + p.codigo);
+      linhas.push("  " + (p.itens || []).map(i => i.qtd + " " + i.nome).join(", "));
+      linhas.push("  " + como + (p.cliente_telefone ? " · " + p.cliente_telefone : "") + " · " + falta);
+      if (p.observacoes) linhas.push("  Obs.: " + p.observacoes.replace(/\n/g, " "));
+    });
+    try { await navigator.clipboard.writeText(linhas.join("\n")); aviso("Lista do dia copiada"); } catch { aviso("Não deu para copiar"); }
   }
   $("#bloq-data").min = hojeIso();
   $("#form-bloqueio").addEventListener("submit", (e) => {
@@ -1457,6 +1486,31 @@
   });
 
   // ---------- ajustes ----------
+  // Planilha com todos os pedidos (separada por ponto e vírgula, como o Excel em português espera).
+  $("#baixar-pedidos").addEventListener("click", () => {
+    const cols = [["codigo", "Código"], ["criado_em", "Criado em"], ["origem", "Origem"], ["cliente_nome", "Cliente"], ["cliente_telefone", "WhatsApp"],
+      ["data_festa", "Data da festa"], ["horario", "Horário"], ["entrega", "Recebe"], ["endereco", "Endereço"], ["itens", "Docinhos"],
+      ["total_docinhos", "Quantidade"], ["valor", "Valor"], ["frete", "Frete"], ["status", "Situação"], ["sinal_pago", "Sinal pago"],
+      ["restante_pago", "Restante pago"], ["observacoes", "Observações"], ["anotacoes", "Anotações"]];
+    const cel = (p, k) => {
+      let v = p[k];
+      if (k === "itens") v = (v || []).map(i => i.qtd + " " + i.nome).join(", ");
+      else if (k === "status") v = nomeStatus[v] || v;
+      else if (k === "sinal_pago" || k === "restante_pago") v = v ? "sim" : "não";
+      else if (k === "valor" || k === "frete") v = Number(v || 0).toFixed(2).replace(".", ",");
+      else if (k === "criado_em" && v) v = new Date(v).toLocaleString("pt-BR");
+      v = v == null ? "" : String(v);
+      if (/^[=+\-@]/.test(v)) v = "'" + v;
+      return /[;"\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+    };
+    const csv = "\ufeff" + [cols.map(c => c[1]).join(";")].concat(estado.pedidos.map(p => cols.map(([k]) => cel(p, k)).join(";"))).join("\r\n");
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8" }));
+    a.download = "pedidos-sweet-grace-" + hojeIso() + ".csv";
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  });
+
   function desenharAjustes() {
     const c = estado.config;
     if (!$("#form-pix").contains(document.activeElement) || document.activeElement.tagName === "BUTTON") {

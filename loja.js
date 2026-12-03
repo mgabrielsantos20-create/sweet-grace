@@ -8,13 +8,21 @@
   const ler = (caminho) => fetch(cfg.url + "/rest/v1/" + caminho, { headers: cabecalhos }).then(r => r.ok ? r.json() : Promise.reject(r.status));
 
   // Grava o pedido no painel. O WhatsApp abre de qualquer jeito, mesmo se isso falhar.
+  // Se o banco ainda não tiver a atualização 5, grava do jeito antigo e põe os dados novos nas observações.
   window.salvarPedido = function (pedido) {
+    const basico = { p_codigo: pedido.codigo, p_nome: pedido.nome, p_itens: pedido.itens, p_data_festa: pedido.data || null, p_observacoes: pedido.obs };
+    const enviar = (corpo) => fetch(cfg.url + "/rest/v1/rpc/criar_pedido", {
+      method: "POST",
+      keepalive: true,
+      headers: Object.assign({ "Content-Type": "application/json" }, cabecalhos),
+      body: JSON.stringify(corpo)
+    });
     try {
-      return fetch(cfg.url + "/rest/v1/rpc/criar_pedido", {
-        method: "POST",
-        keepalive: true,
-        headers: Object.assign({ "Content-Type": "application/json" }, cabecalhos),
-        body: JSON.stringify({ p_codigo: pedido.codigo, p_nome: pedido.nome, p_itens: pedido.itens, p_data_festa: pedido.data || null, p_observacoes: pedido.obs })
+      const completo = Object.assign({}, basico, { p_telefone: pedido.tel || null, p_entrega: pedido.entrega || null, p_endereco: pedido.endereco || null, p_horario: pedido.horario || null });
+      return enviar(completo).then(r => {
+        if (r.ok || r.status !== 404) return r;
+        const extras = [pedido.tel && "WhatsApp: " + pedido.tel, pedido.entrega === "entrega" ? "Entrega: " + (pedido.endereco || "") : pedido.entrega === "retirada" && "Retirada", pedido.horario && "Horário: " + pedido.horario].filter(Boolean);
+        return enviar(Object.assign({}, basico, { p_observacoes: [pedido.obs].concat(extras).filter(Boolean).join("\n") }));
       }).catch(() => {});
     } catch (e) { /* segue para o WhatsApp */ }
   };

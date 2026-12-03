@@ -168,6 +168,8 @@
     msg += "\n\n" + itens.map(i => "✅ " + i.qtd + " " + i.nome).join("\n");
     msg += "\n\nTotal: " + docinhos + " docinhos · " + brlS(total);
     if (dataFesta) msg += "\nData da festa: " + dataFesta.split("-").reverse().join("/");
+    if (local && local.horario) msg += "\nHorário: " + local.horario;
+    if (local && local.recebe) msg += "\n" + local.recebe;
     if (local && local.obs) msg += "\nObservações: " + local.obs;
     msg += pago ? "\n\n✅ Sinal de 50% pago pelo site: " + brlS(sinal) : "\n\n⏳ Sinal de 50% (" + brlS(sinal) + ") em processamento no Mercado Pago";
     if (idPag) msg += " (pagamento nº " + idPag + ")";

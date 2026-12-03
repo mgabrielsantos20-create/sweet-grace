@@ -232,11 +232,16 @@
   .qtd output { min-width: 44px; text-align: center; font-variant-numeric: tabular-nums; font-weight: 500; }
   .campo { display: grid; gap: 6px; }
   .campo label { font-size: 13px; letter-spacing: .1em; text-transform: uppercase; color: var(--cacau-suave); }
-  .campo input, .campo textarea {
+  .campo input, .campo textarea, .campo select {
     font: 400 16px/1.4 var(--texto); color: var(--cacau); background: var(--creme);
     border: 1px solid var(--linha); border-radius: 12px; padding: 12px 14px; width: 100%;
   }
   .campo textarea { resize: vertical; min-height: 70px; }
+  .campo-dupla { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .escolha { display: flex; gap: 8px; flex-wrap: wrap; }
+  .escolha label { flex: 1 1 120px; display: flex; align-items: center; justify-content: center; gap: 8px; border: 1px solid var(--linha); border-radius: 12px; padding: 12px 10px; background: var(--creme); font-size: 15px; letter-spacing: 0; text-transform: none; color: var(--cacau); cursor: pointer; }
+  .escolha label:has(input:checked) { border-color: var(--ouro); box-shadow: 0 0 0 1px var(--ouro) inset; }
+  .escolha input { accent-color: var(--ouro-escuro); }
   .kit-ativo { display: grid; gap: 8px; background: var(--creme); border: 1px solid var(--ouro); border-radius: 14px; padding: 12px 14px; margin-bottom: 6px; }
   .kit-ativo p { margin: 0; display: grid; gap: 2px; font-size: 14px; color: var(--cacau-suave); }
   .kit-ativo b { font-weight: 500; color: var(--cacau); font-size: 16px; }
@@ -581,13 +586,32 @@
           <input type="text" id="nome-cliente" name="nome" autocomplete="name" maxlength="80">
         </div>
         <div class="campo">
+          <label for="tel-cliente">Seu WhatsApp</label>
+          <input type="tel" id="tel-cliente" name="telefone" autocomplete="tel" inputmode="tel" maxlength="20" placeholder="(91) 90000-0000">
+        </div>
+        <fieldset class="campo" style="border:0;padding:0;margin:0">
+          <legend class="dica" style="padding:0;margin-bottom:6px;font-size:13px;letter-spacing:.1em;text-transform:uppercase">Como vai receber</legend>
+          <div class="escolha">
+            <label><input type="radio" name="entrega" value="retirada"> Vou retirar</label>
+            <label><input type="radio" name="entrega" value="entrega"> Quero entrega</label>
+          </div>
+        </fieldset>
+        <div class="campo" id="campo-endereco" hidden>
+          <label for="endereco">Bairro e endereço da entrega</label>
+          <input type="text" id="endereco" name="endereco" autocomplete="street-address" maxlength="200" placeholder="Rua, número e bairro (Belém ou Ananindeua)">
+        </div>
+        <div class="campo">
           <label for="data-festa">Data da festa</label>
           <input type="date" id="data-festa" name="data" aria-describedby="data-dica">
           <span class="dica" id="data-dica">Pedidos com pelo menos 3 dias de antecedência.</span>
         </div>
         <div class="campo">
+          <label for="horario">Horário da entrega ou retirada <span style="text-transform:none;letter-spacing:0">(se já souber)</span></label>
+          <input type="time" id="horario" name="horario">
+        </div>
+        <div class="campo">
           <label for="obs">Observações</label>
-          <textarea id="obs" name="obs" placeholder="Cor das forminhas, tema da festa, retirada ou entrega (bairro)..."></textarea>
+          <textarea id="obs" name="obs" placeholder="Cor das forminhas, tema da festa..."></textarea>
         </div>
         <p class="pagamento-info">Você paga 50% agora, pelo Pix ou cartão, e o restante na entrega.</p>
         <div class="resumo">
@@ -849,6 +873,9 @@
     return total;
   }
 
+  document.querySelectorAll('input[name="entrega"]').forEach(r => r.addEventListener("change", () => {
+    document.getElementById("campo-endereco").hidden = r.value !== "entrega" || !r.checked;
+  }));
   document.getElementById("form-pedido").addEventListener("submit", (e) => {
     e.preventDefault();
     const total = atualizar();
@@ -876,6 +903,28 @@
       campoData.focus();
       return;
     }
+    const tel = document.getElementById("tel-cliente").value.trim();
+    if (tel.replace(/\D/g, "").length < 10) {
+      nota.textContent = "Coloque o seu WhatsApp com DDD, para a gente confirmar o pedido.";
+      nota.classList.add("alerta");
+      document.getElementById("tel-cliente").focus();
+      return;
+    }
+    const entrega = (document.querySelector('input[name="entrega"]:checked') || {}).value || "";
+    if (!entrega) {
+      nota.textContent = "Escolha se vai retirar ou se quer entrega.";
+      nota.classList.add("alerta");
+      document.querySelector('input[name="entrega"]').focus();
+      return;
+    }
+    const endereco = entrega === "entrega" ? document.getElementById("endereco").value.trim() : "";
+    if (entrega === "entrega" && endereco.length < 4) {
+      nota.textContent = "Coloque o bairro e o endereço da entrega.";
+      nota.classList.add("alerta");
+      document.getElementById("endereco").focus();
+      return;
+    }
+    const horario = document.getElementById("horario").value;
     medir("envio_pedido", { docinhos: total });
     const obs = document.getElementById("obs").value.trim();
     const nome = document.getElementById("nome-cliente").value.trim();
@@ -883,11 +932,14 @@
     const codigo = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => letras[b % letras.length]).join("");
     const escolhidos = SABORES.filter(s => qtd[s.id]);
     const nomeKit = kit ? "Kit " + kit.nome : "";
-    const salvamento = window.salvarPedido ? salvarPedido({ codigo, nome, data, obs: [nomeKit, obs].filter(Boolean).join("\n"), itens: escolhidos.map(s => ({ id: s.id, qtd: qtd[s.id] })) }) : null;
+    const salvamento = window.salvarPedido ? salvarPedido({ codigo, nome, data, tel, entrega, endereco, horario, obs: [nomeKit, obs].filter(Boolean).join("\n"), itens: escolhidos.map(s => ({ id: s.id, qtd: qtd[s.id] })) }) : null;
     // Resumo do pedido para a tela depois do pagamento e para a mensagem do WhatsApp.
-    const pedido = { codigo, nome, data, obs, kit: nomeKit, total, valor: valor(total), itens: escolhidos.map(s => ({ nome: s.nome, qtd: qtd[s.id] })) };
+    const recebe = entrega === "entrega" ? "Entrega em " + endereco : "Retirada";
+    const pedido = { codigo, nome, data, horario, recebe, obs, kit: nomeKit, total, valor: valor(total), itens: escolhidos.map(s => ({ nome: s.nome, qtd: qtd[s.id] })) };
     let msg = "Olá, Sweet Grace! " + (nome ? "Sou " + nome + " e g" : "G") + "ostaria de encomendar" + (kit ? " o " + nomeKit : "") + ":\n" + itens + "\nTotal: " + total + " docinhos (estimativa " + brl(valor(total)) + ")";
     if (data) msg += "\nData da festa: " + data.split("-").reverse().join("/");
+    if (horario) msg += "\nHorário: " + horario;
+    msg += "\n" + recebe;
     if (obs) msg += "\nObservações: " + obs;
     msg += "\nCódigo do pedido: " + codigo;
     // Primeiro o pagamento do sinal no site; o WhatsApp vem depois, com o comprovante.
