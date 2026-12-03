@@ -1,13 +1,14 @@
 # O Supabase grátis pausa o banco depois de 7 dias com pouco uso.
 # Uma leitura pequena por dia não bastou (o banco pausou em 28/11 mesmo com o ping passando),
-# então esta tarefa lê o cardápio duas vezes por dia, em três tabelas, com novas tentativas.
+# então esta tarefa lê o cardápio 3 vezes por dia, em três tabelas, com novas tentativas
+# (desde 27/11/2026 o projeto está na organização grátis "Painel pessoal").
 # Se o banco já estiver pausado, o endereço some do DNS e a tarefa falha avisando:
 # aí é preciso retomar o projeto no painel do Supabase, o ping sozinho não religa.
 name: Manter o banco ativo
 
 on:
   schedule:
-    - cron: "17 3,15 * * *"
+    - cron: "17 2,10,18 * * *"
   workflow_dispatch:
 
 jobs:
@@ -28,3 +29,10 @@ jobs:
               -H "apikey: $CHAVE" -H "Authorization: Bearer $CHAVE"
             echo
           done
+
+      - name: Acordar também o banco do Painel do Gabriel
+        if: always()
+        run: |
+          curl -fsS --retry 3 --retry-delay 15 --retry-all-errors \
+            -X POST "https://nnasuwrrjosxqotztdqn.supabase.co/rest/v1/rpc/painel_ping" \
+            -H "apikey: sb_publishable__Vq-OjJ12CYmI0EqAPCvPA_uTaUNtii" -H "Content-Type: application/json" -d '{}'
